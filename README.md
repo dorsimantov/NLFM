@@ -2,6 +2,8 @@
 
 Dor Siman Tov and Raslan Alush
 
+[NLFM code overview](NLFM_Code_Overview.html)
+
 ## Reproduce the results
 
 Tested with Python 3.12.5, NumPy 2.2.6 and SciPy 1.16.1.

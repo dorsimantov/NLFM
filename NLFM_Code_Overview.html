@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NLFM code at a glance</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef2f6; color: #182b3a; font: 1rem/1.55 system-ui, sans-serif; }
+  main { max-width: 46rem; margin: 2rem auto; padding: clamp(1.25rem, 5vw, 2.5rem); background: white; border-top: .3rem solid #17685e; border-radius: .75rem; }
+  h1, h2 { line-height: 1.15; margin: 0 0 .6em; }
+  h1 { font-size: clamp(2rem, 5vw, 2.75rem); }
+  h2 { font-size: 1.2rem; margin-top: 1.4rem; }
+  ol { padding-left: 1.4rem; }
+  li + li { margin-top: .55rem; }
+  code { color: #135c53; overflow-wrap: anywhere; }
+  pre { margin-bottom: 0; padding: .8rem 1rem; background: #ecf5f3; border-radius: .45rem; white-space: pre-wrap; }
+  a { color: #135c53; }
+  @media (max-width: 48rem) { main { margin: 1rem; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>NLFM code at a glance</h1>
+  <p>We compare four radar pulse-compression approaches to see how well they separate nearby echoes and how their responses change with motion and transmitter errors.</p>
+  <h2>From chirps to plots</h2>
+  <ol>
+    <li><strong>Generate and compare.</strong> In <code>nlfm.py</code>, <code>setup()</code> builds the chirps and receiver templates. <code>compress()</code> correlates each echo with its template to estimate echo delay.</li>
+    <li><strong>Run the experiments.</strong> <code>experiment()</code> measures peak width, sidelobes and peak loss, then sweeps Doppler and transmitter errors. <code>two_targets()</code> checks when a weak echo separates from a nearby strong one. The results go to <code>nlfm_results.json</code>.</li>
+    <li><strong>Build the pages.</strong> <code>build_materials.py</code> embeds the results into the HTML templates. <code>nlfm_charts.js</code> draws the results, and <code>nlfm_primer.js</code> runs the slideshow’s introductory demos.</li>
+  </ol>
+  <h2>Reproduce the results</h2>
+  <pre><code>python -m pip install -r requirements.txt
+python nlfm.py
+python build_materials.py</code></pre>
+  <p>Open the <a href="NLFM_Slideshow.html">interactive slideshow</a> or the <a href="NLFM_Results_Report.html">results report</a>.</p>
+</main>
+</body>
+</html>
