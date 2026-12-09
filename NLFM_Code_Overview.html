@@ -15,6 +15,12 @@
   li + li { margin-top: .55rem; }
   code { color: #135c53; overflow-wrap: anywhere; }
   pre { margin-bottom: 0; padding: .8rem 1rem; background: #ecf5f3; border-radius: .45rem; white-space: pre-wrap; }
+  dl { display: grid; gap: .3rem; }
+  dd { margin: 0 0 .55rem; }
+  .excerpt { margin: 1.4rem 0; }
+  .excerpt h3 { font-size: 1rem; margin-bottom: .2rem; }
+  .source { font-size: .87rem; margin: 0 0 .45rem; }
+  pre { overflow: auto; white-space: pre; }
   a { color: #135c53; }
   @media (max-width: 48rem) { main { margin: 1rem; } }
 </style>
@@ -31,6 +37,10 @@
   <h2 id="start">1. Start at <code>nlfm.py → main()</code></h2>
   <p>Read <code>main()</code> at the bottom first. It calls <code>experiment()</code>, checks the nominal results on a finer sample grid, and writes <code>nlfm_results.json</code>. Then jump to <code>setup()</code> to see what goes into each experiment.</p>
 
+  <section class="excerpt"><h3>The two commands and their outputs</h3>
+    <p class="source"><a href="nlfm.py">nlfm.py</a> · line 207</p>
+    <pre><code>data = experiment()</code></pre>
+    <p><code>experiment()</code> returns a dictionary with shared axes and a list of four waveform records. <code>main()</code> adds the finer-grid checks before it writes the JSON. Running <code>build_materials.py</code> afterward reads that file and refreshes both HTML pages.</p></section>
   <h2 id="waveforms">2. Build the chirps and receiver templates</h2>
   <p><code>setup()</code> creates a time grid for a 20 µs pulse and assigns a frequency to each sample. It integrates frequency to get phase and converts the phase to a complex chirp. All four cases use the same nominal 20 MHz sweep span.</p>
   <ul>
@@ -41,10 +51,36 @@
   </ul>
   <p>Look for <code>chirps</code> and <code>templates</code> in the return value. Each row is one transmit–receive pair. Unit-energy chirps and unit-norm templates make their peak responses comparable.</p>
 
+  <section class="excerpt"><h3>Invert the dwell-time curve</h3>
+    <p class="source"><a href="nlfm.py">nlfm.py</a> · line 43</p>
+    <pre><code>f_grid = np.linspace(-0.5, 0.5, 16385)
+dwell = cumulative_trapezoid(hamming_power(f_grid), f_grid, initial=0)
+group_delay = dwell / dwell[-1] - 0.5
+stationary = np.interp(u, group_delay, f_grid)</code></pre>
+    <p><code>f_grid</code> spans −0.5 to +0.5 in units of the sweep bandwidth. The cumulative integral gives an increasing time map. Where the Hamming power is high, the map assigns more time per frequency interval. <code>np.interp(u, group_delay, f_grid)</code> reverses that map to answer “which frequency should we transmit at this time?”</p></section>
+  <section class="excerpt"><h3>Turn frequency into samples</h3>
+    <p class="source"><a href="nlfm.py">nlfm.py</a> · line 52</p>
+    <pre><code>laws = np.array([u, u, stationary, hybrid])
+chirps = np.exp(2j * np.pi * B * T * cumulative_trapezoid(
+    laws, u, axis=-1, initial=0)) / np.sqrt(n)
+templates = chirps.copy()
+templates[1] = unit(chirps[1] * hamming_power(u))</code></pre>
+    <p><code>laws</code> has one row per case. The first two rows are identical because Hamming LFM changes the receiver. Integrating along the last axis accumulates phase separately for each waveform. Multiplying by <code>2πBT</code> converts the normalized integral to radians. The complex exponential keeps the envelope constant, and dividing by <code>√n</code> gives each chirp unit energy. The Hamming template is also renormalized after tapering.</p></section>
   <h2 id="compression">3. Follow one echo through pulse compression</h2>
   <p>In the loop in <code>experiment()</code>, <code>s</code> is the transmitted chirp and <code>h</code> is its receiver template. In the nominal single-target trial, <code>compress(s, h)</code> correlates them across trial delays. The complex result <code>r</code> records how well the template lines up at each delay. The magnitude peaks near the true echo delay and has smaller peaks around it.</p>
   <p><code>mainlobe()</code> finds the first minima on either side of the nominal peak. <code>metrics()</code> uses those boundaries to measure the largest sidelobe and total sidelobe energy relative to the main response. It also records half-power width, peak loss and delay bias. Delay is stored as <code>Bτ</code>. One unit is 50 ns, or about 7.5 m of reflector separation.</p>
 
+  <section class="excerpt"><h3>Correlate over all trial delays</h3>
+    <p class="source"><a href="nlfm.py">nlfm.py</a> · line 68</p>
+    <pre><code>return correlate(echo, template, mode=&quot;full&quot;, method=&quot;fft&quot;)</code></pre>
+    <p>Each output sample is the correlation at one trial alignment. <code>mode="full"</code> includes partial overlaps at both ends. At the default grid, neighboring samples are <code>1/(16B)</code> apart, or 3.125 ns. The 50 ns nominal resolution scale spans 16 samples.</p></section>
+  <section class="excerpt"><h3>Measure the nominal response</h3>
+    <p class="source"><a href="nlfm.py">nlfm.py</a> · line 148</p>
+    <pre><code>r = compress(s, h)
+offsets = mainlobe(abs(r))
+ideal = metrics(r, lags, offsets)
+ideal[&quot;null_width&quot;] = (offsets[1]-offsets[0])*step</code></pre>
+    <p>For the nominal run, the echo is the chirp itself. We locate the mainlobe edges using the first local minima, then pass those offsets to <code>metrics()</code>. During Doppler and ripple sweeps those nominal offsets move with the measured peak. This lets us track peak displacement as delay bias and still count energy that spreads outside the nominal mainlobe.</p><ul><li><strong>PSLR</strong> compares the highest sidelobe with the peak. <strong>ISLR</strong> compares summed energy outside and inside the mainlobe.</li><li><strong>Width</strong> comes from the two half-power crossings. <strong>Peak loss</strong> uses the maximum response, while <strong>true-cell loss</strong> uses the response at zero delay.</li></ul></section>
   <h2 id="experiments">4. See what changes in each experiment</h2>
   <dl>
     <dt><strong>Nominal response and spectrum</strong></dt>
@@ -58,10 +94,45 @@
   </dl>
   <p>Before saving, the script checks the FFT-based correlation against direct sums at selected delays. It also checks that peak sidelobe level and mainlobe width are stable when we double the sampling rate.</p>
 
+  <section class="excerpt"><h3>Doppler turns a single curve into a map</h3>
+    <p class="source"><a href="nlfm.py">nlfm.py</a> · line 162</p>
+    <pre><code>response = [compress(s*np.exp(2j*np.pi*d*u), h) for d in dopplers]
+cuts = np.round([db(cut[view]) for cut in response], 2).tolist()
+doppler_metrics = [metrics(cut, lags, offsets) for cut in response]</code></pre>
+    <p><code>d</code> is <code>νT</code>, the extra cycles of phase during a pulse. For example, <code>d = 1</code> means a 50 kHz shift for our 20 µs pulse. Each shifted echo is correlated with the original <code>h</code>. The plotted cuts are cropped to <code>|Bτ| ≤ 12</code>, while the metrics are computed from the full correlation.</p></section>
+  <section class="excerpt"><h3>Apply amplitude or phase ripple</h3>
+    <p class="source"><a href="nlfm.py">nlfm.py</a> · line 173</p>
+    <pre><code>ripple = level*np.cos(6*np.pi*u+origin)
+distorted = s*((1+ripple) if kind == &quot;amplitude&quot; else np.exp(1j*ripple))
+trial_metrics.append(metrics(compress(unit(distorted), h), lags, offsets))</code></pre>
+    <p>The cosine completes three cycles across the pulse. The amplitude case scales each sample by <code>1 + ripple</code>. The phase case rotates it by <code>ripple</code> radians. Normalizing the distorted chirp keeps its energy fixed, so the comparison measures the effect of distortion on compression. The receiver template stays fixed.</p></section>
+  <section class="excerpt"><h3>Add the echoes before measuring their magnitude</h3>
+    <p class="source"><a href="nlfm.py">nlfm.py</a> · line 114</p>
+    <pre><code>phases = np.exp(2j*np.pi*np.arange(180)/180)
+ratios = np.arange(-55, 1)
+fractions = []
+for ratio in ratios:
+    combined = np.abs(strong + 10**(ratio/20)*phases[:, None]*weak)</code></pre>
+    <p><code>weak</code> is a copy of the same complex point response shifted by 3.25 nominal cells, about 24.4 m in range. <code>phases[:, None]</code> builds one combined profile for each of 180 relative phases. Two echoes can reinforce or cancel depending on phase, so the magnitude is taken only after the complex addition.</p></section>
+  <section class="excerpt"><h3>Require separation to hold at stronger ratios</h3>
+    <p class="source"><a href="nlfm.py">nlfm.py</a> · line 134</p>
+    <pre><code>eligible = ratios[np.minimum.accumulate(fractions[::-1])[::-1] &gt;= 0.9]</code></pre>
+    <p>Each ratio gets a pass fraction. A trial needs a peak near each true delay, a valley at least 3 dB below the smaller peak, and a weak peak at least 3 dB above the strong-only level in its search window. The reversed cumulative minimum finds the weakest ratio whose pass fraction stays at or above 90% for every stronger sampled ratio. The test uses known target delays and a noise-free response.</p></section>
   <h2 id="outputs">5. Trace a result into the report</h2>
   <p>In <code>nlfm_results.json</code>, each waveform has an <code>ideal</code> summary, delay–Doppler <code>cuts</code>, ripple <code>errors</code> and two-target <code>targets</code>. For example, follow <code>ideal.pslr</code> from <code>metrics()</code> to the JSON and then to <code>result_table()</code> in <code>build_materials.py</code>.</p>
   <p>The builder inserts the data, tables, CSS and JavaScript into the report and slideshow templates. <code>nlfm_charts.js</code> draws the experiment plots from the embedded data. <code>nlfm_primer.js</code> runs the introductory ranging and chirp demos.</p>
 
+  <section class="excerpt"><h3>Build a table from the same data used for plotting</h3>
+    <p class="source"><a href="build_materials.py">build_materials.py</a> · line 51</p>
+    <pre><code>parts.update({&quot;@@DATA@@&quot;: raw, &quot;@@RESULTS@@&quot;: result_table(data),
+              &quot;@@ROBUSTNESS@@&quot;: robustness_table(data)})
+for template, output in ((&quot;slides_template.html&quot;, &quot;NLFM_Slideshow.html&quot;),
+                         (&quot;report_template.html&quot;, &quot;NLFM_Results_Report.html&quot;)):</code></pre>
+    <p>The templates contain placeholders such as <code>@@RESULTS@@</code>. The builder replaces them with the formatted table, embedded JSON, styles and scripts. To follow a single value, start at <code>metrics()</code>, find <code>waveforms[0].ideal.pslr</code> in the JSON, then look for <code>ideal["pslr"]</code> in <code>result_table()</code>.</p></section>
+  <section class="excerpt"><h3>Read the embedded data in the browser</h3>
+    <p class="source"><a href="nlfm_charts.js">nlfm_charts.js</a> · line 3</p>
+    <pre><code>const data = JSON.parse(document.getElementById(&quot;data&quot;).textContent);</code></pre>
+    <p>The chart script reads the data embedded in the page. The Doppler control selects a precomputed cut. The two-target control instead recombines the saved real and imaginary parts using the selected echo strength and phase. The introductory demos live in <code>nlfm_primer.js</code>.</p></section>
   <h2>Reproduce the results</h2>
   <pre><code>python -m pip install -r requirements.txt
 python nlfm.py
