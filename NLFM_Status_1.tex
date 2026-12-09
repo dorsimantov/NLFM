@@ -1,0 +1,68 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=23mm]{geometry}
+\usepackage{booktabs}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\pagestyle{empty}
+\begin{document}
+\begin{center}
+Radar Principles -- Project Part B\par
+{\Large\bfseries NLFM Design Methods and Robustness}\par
+\textbf{Status \#1 \quad Project 017 \quad 9 December 2026}\par
+Dor Siman Tov and Raslan Alush
+\end{center}
+
+\section*{What was done}
+We reviewed matched filtering and pulse compression [1], stationary-phase
+NLFM design from a desired power spectrum [2], and piecewise-linear frequency
+sweeps [3]. We implemented both NLFM methods in Python. The stationary-phase
+method uses a Hamming-shaped target spectrum. The three-stage method uses a
+slow central sweep and two faster edge sweeps.
+
+We compared both designs with plain LFM and Hamming-weighted LFM for a single
+stationary target at zero Doppler. The pulses had equal energy, a duration of
+$20\,\mu\mathrm{s}$ and a sweep bandwidth of $20\,\mathrm{MHz}$.
+Hamming LFM uses receive weighting. The other three cases use matched filters.
+
+\begin{center}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Method & PSLR (dB) & ISLR (dB) & 3 dB width ($1/B$) & SNR loss (dB) \\
+\midrule
+LFM                   & $-13.29$ & $-9.70$  & 0.885 & 0.00 \\
+Hamming LFM           & $-42.56$ & $-29.43$ & 1.303 & 1.34 \\
+Stationary-phase NLFM & $-39.16$ & $-27.75$ & 1.304 & 0.00 \\
+Three-stage NLFM      & $-16.27$ & $-11.43$ & 1.114 & 0.00 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Stationary-phase NLFM reduced peak sidelobe level (PSLR) by $25.9$ dB
+relative to plain LFM, with zero nominal SNR loss and a wider mainlobe.
+Hamming LFM gave the lowest peak and integrated sidelobe levels
+(PSLR and ISLR), with $1.34$ dB of SNR loss. The three-stage sweep gave
+a smaller sidelobe reduction and a narrower mainlobe than stationary-phase NLFM.
+
+\section*{What remains}
+For Status~\#2, we plan to compare the delay--Doppler ambiguity functions
+and test sensitivity to amplitude and phase errors. For the final report,
+we plan to test a weak echo next to a strong one, summarize the trade-offs,
+and document the Python code.
+
+\section*{Division of work}
+The team completed the literature review, waveform implementations, and initial
+comparison. For the next stage, the proposed split is for Dor to lead the
+ambiguity-function and Doppler tests and for Raslan to lead the transmitter-error
+and two-target tests. We will review the results and write the final report together.
+
+\smallskip
+{\footnotesize
+\textbf{References}\par
+[1] M. A. Richards, \emph{Fundamentals of Radar Signal Processing}, 2nd ed., 2014.\par
+[2] I.-C. Vizitiu, \emph{Sidelobe Reduction in the Pulse-Compression Radar Using
+Synthesis of NLFM Laws}, 2013.\par
+[3] Y. K. Chan, M. Y. Chua, and V. C. Koo, \emph{Sidelobes Reduction Using Simple
+Two and Tri-Stages Non Linear Frequency Modulation (NLFM)}, 2009.\par
+}
+\end{document}
