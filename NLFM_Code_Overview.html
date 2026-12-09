@@ -23,12 +23,45 @@
 <main>
   <h1>NLFM code at a glance</h1>
   <p>We compare four radar pulse-compression approaches to see how well they separate nearby echoes and how their responses change with motion and transmitter errors.</p>
-  <h2>From chirps to plots</h2>
-  <ol>
-    <li><strong>Generate and compare.</strong> In <code>nlfm.py</code>, <code>setup()</code> builds the chirps and receiver templates. <code>compress()</code> correlates each echo with its template to estimate echo delay.</li>
-    <li><strong>Run the experiments.</strong> <code>experiment()</code> measures peak width, sidelobes and peak loss, then sweeps Doppler and transmitter errors. <code>two_targets()</code> checks when a weak echo separates from a nearby strong one. The results go to <code>nlfm_results.json</code>.</li>
-    <li><strong>Build the pages.</strong> <code>build_materials.py</code> embeds the results into the HTML templates. <code>nlfm_charts.js</code> draws the results, and <code>nlfm_primer.js</code> runs the slideshow’s introductory demos.</li>
-  </ol>
+  <nav aria-label="Reading order">
+    <a href="#start">Entry point</a> · <a href="#waveforms">Waveforms</a> ·
+    <a href="#compression">Compression</a> · <a href="#experiments">Experiments</a> ·
+    <a href="#outputs">Results and plots</a>
+  </nav>
+  <h2 id="start">1. Start at <code>nlfm.py → main()</code></h2>
+  <p>Read <code>main()</code> at the bottom first. It calls <code>experiment()</code>, checks the nominal results on a finer sample grid, and writes <code>nlfm_results.json</code>. Then jump to <code>setup()</code> to see what goes into each experiment.</p>
+
+  <h2 id="waveforms">2. Build the chirps and receiver templates</h2>
+  <p><code>setup()</code> creates a time grid for a 20 µs pulse and assigns a frequency to each sample. It integrates frequency to get phase and converts the phase to a complex chirp. All four cases use the same nominal 20 MHz sweep span.</p>
+  <ul>
+    <li><strong>LFM.</strong> Sweep frequency at a constant rate and use the same chirp as the receiver template.</li>
+    <li><strong>Hamming LFM.</strong> Transmit the same LFM chirp and apply a Hamming taper to the receiver template.</li>
+    <li><strong>Stationary-phase NLFM.</strong> Integrate a desired Hamming-shaped power spectrum to assign time to frequency, then invert that mapping. The chirp spends more time where we want more spectral power.</li>
+    <li><strong>Three-stage NLFM.</strong> Join a slow central sweep to two faster edge sweeps. Both NLFM receivers use templates matched to their own chirps.</li>
+  </ul>
+  <p>Look for <code>chirps</code> and <code>templates</code> in the return value. Each row is one transmit–receive pair. Unit-energy chirps and unit-norm templates make their peak responses comparable.</p>
+
+  <h2 id="compression">3. Follow one echo through pulse compression</h2>
+  <p>In the loop in <code>experiment()</code>, <code>s</code> is the transmitted chirp and <code>h</code> is its receiver template. In the nominal single-target trial, <code>compress(s, h)</code> correlates them across trial delays. The complex result <code>r</code> records how well the template lines up at each delay. The magnitude peaks near the true echo delay and has smaller peaks around it.</p>
+  <p><code>mainlobe()</code> finds the first minima on either side of the nominal peak. <code>metrics()</code> uses those boundaries to measure the largest sidelobe and total sidelobe energy relative to the main response. It also records half-power width, peak loss and delay bias. Delay is stored as <code>Bτ</code>. One unit is 50 ns, or about 7.5 m of reflector separation.</p>
+
+  <h2 id="experiments">4. See what changes in each experiment</h2>
+  <dl>
+    <dt><strong>Nominal response and spectrum</strong></dt>
+    <dd>We measure the unperturbed correlation and use an FFT of the chirp to compare its spectral shape with the design target.</dd>
+    <dt><strong>Doppler</strong></dt>
+    <dd>We add a phase ramp to the echo and correlate it with the original template. Repeating this across shifts produces a delay–Doppler map. Loss at the best delay and loss at the true delay tell us whether the peak weakened, moved, or both.</dd>
+    <dt><strong>Transmitter ripple</strong></dt>
+    <dd>We add sinusoidal amplitude or phase errors to the chirp while keeping the receiver template fixed. We evaluate 12 ripple phases per strength and save the 10th, 50th and 90th percentiles of the metrics.</dd>
+    <dt><strong>Two nearby echoes</strong></dt>
+    <dd><code>two_targets()</code> adds a delayed, weaker copy of <code>r</code> before taking the magnitude. It sweeps weak-echo strength and relative phase, then checks for two peaks near the true delays, a valley between them, and a weak peak above the strong-only sidelobe level. The threshold is the weakest tested ratio that passes for at least 90% of phases at that ratio and every stronger tested ratio.</dd>
+  </dl>
+  <p>Before saving, the script checks the FFT-based correlation against direct sums at selected delays. It also checks that peak sidelobe level and mainlobe width are stable when we double the sampling rate.</p>
+
+  <h2 id="outputs">5. Trace a result into the report</h2>
+  <p>In <code>nlfm_results.json</code>, each waveform has an <code>ideal</code> summary, delay–Doppler <code>cuts</code>, ripple <code>errors</code> and two-target <code>targets</code>. For example, follow <code>ideal.pslr</code> from <code>metrics()</code> to the JSON and then to <code>result_table()</code> in <code>build_materials.py</code>.</p>
+  <p>The builder inserts the data, tables, CSS and JavaScript into the report and slideshow templates. <code>nlfm_charts.js</code> draws the experiment plots from the embedded data. <code>nlfm_primer.js</code> runs the introductory ranging and chirp demos.</p>
+
   <h2>Reproduce the results</h2>
   <pre><code>python -m pip install -r requirements.txt
 python nlfm.py
